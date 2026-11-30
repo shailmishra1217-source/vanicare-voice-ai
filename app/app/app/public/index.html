@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VaniCare AI — Voice-First Clinical & Diagnostic Assistant</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <div class="max-w-4xl mx-auto p-6">
+    <header class="flex items-center justify-between border-b border-slate-800 pb-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-teal-400">🎙️ VaniCare AI</h1>
+        <p class="text-sm text-slate-400">Voice-First Clinical Intake & Diagnostic Summarizer for Bharat</p>
+      </div>
+      <span class="text-xs bg-teal-950 text-teal-300 border border-teal-700 px-3 py-1 rounded-full">
+        Powered by Wispr Flow
+      </span>
+    </header>
+
+    <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 mb-6 shadow-lg">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <label class="text-sm font-medium text-slate-300">
+          Speak using <b>Wispr Flow</b> or click Browser Mic:
+        </label>
+        <div class="flex gap-2">
+          <select id="mode" class="bg-slate-800 border border-slate-700 text-xs rounded-lg px-3 py-1.5 text-slate-200">
+            <option value="Patient Intake">Mode: Patient Intake</option>
+            <option value="Diagnostic Lab Note">Mode: Diagnostic Lab Note</option>
+          </select>
+          <button id="micBtn" type="button" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+            🎤 Browser Mic
+          </button>
+        </div>
+      </div>
+
+      <textarea id="transcript" rows="4"
+        class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-slate-100 focus:outline-none focus:border-teal-500"
+        placeholder="Dictate in Hinglish/Hindi/English... e.g., Patient Ramesh Kumar, 45 male, 3 din se chakkar aur ulti jaisa lag raha hai. VNG aur Cold Caloric test karwana hai..."></textarea>
+
+      <div class="mt-3 flex justify-between items-center">
+        <button id="sampleBtn" type="button" class="text-xs text-slate-400 hover:text-teal-400 underline">
+          Fill Sample Hinglish Case
+        </button>
+        <button id="processBtn" type="button"
+          class="bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold px-5 py-2 rounded-lg transition">
+          ⚡ Generate Structured Record
+        </button>
+      </div>
+    </div>
+
+    <div id="resultCard" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
+      <h2 class="text-lg font-semibold text-teal-400 border-b border-slate-800 pb-2">Structured Clinical Record</h2>
+      <div class="grid md:grid-cols-2 gap-4 text-sm">
+        <div class="bg-slate-950 p-3 rounded-lg border border-slate-800">
+          <span class="text-xs text-slate-400 block">Patient Details</span>
+          <p id="resPatient" class="font-medium mt-1"></p>
+        </div>
+        <div class="bg-slate-950 p-3 rounded-lg border border-slate-800">
+          <span class="text-xs text-slate-400 block">Chief Complaints</span>
+          <ul id="resComplaints" class="list-disc list-inside mt-1 text-amber-300"></ul>
+        </div>
+      </div>
+      <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 text-sm">
+        <span class="text-xs text-slate-400 block">Clinical & Technician Summary</span>
+        <p id="resNotes" class="mt-1 text-slate-200"></p>
+      </div>
+      <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 text-sm">
+        <span class="text-xs text-slate-400 block">Recommended Diagnostics</span>
+        <div id="resTests" class="flex flex-wrap gap-2 mt-2"></div>
+      </div>
+      <div class="bg-teal-950/40 p-4 rounded-lg border border-teal-800/60 text-sm">
+        <span class="text-xs text-teal-300 font-semibold block">🗣️ Patient-Friendly Hinglish Explanation</span>
+        <p id="resHinglish" class="mt-1 text-teal-100"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const transcriptEl = document.getElementById('transcript');
+    document.getElementById('sampleBtn').onclick = () => {
+      transcriptEl.value = "Patient Sunita Devi, age 52 female. Pichle ek hafte se kaan mein seeti bajne ki awaaz aur chalne mein chakkar aa raha hai. BP thoda high rehta hai. VNG test aur audiometry karwana hai.";
+    };
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'en-IN';
+      document.getElementById('micBtn').onclick = () => {
+        recognition.start();
+        document.getElementById('micBtn').textContent = '🔴 Listening...';
+      };
+      recognition.onresult = (e) => {
+        transcriptEl.value += (transcriptEl.value ? ' ' : '') + e.results[0][0].transcript;
+        document.getElementById('micBtn').textContent = '🎤 Browser Mic';
+      };
+      recognition.onerror = () => { document.getElementById('micBtn').textContent = '🎤 Browser Mic'; };
+    }
+
+    document.getElementById('processBtn').onclick = async () => {
+      const transcript = transcriptEl.value.trim();
+      if (!transcript) return alert('Pehle Wispr Flow se kuch dictate karein!');
+      const btn = document.getElementById('processBtn');
+      btn.textContent = 'Processing...';
+      try {
+        const res = await fetch('/api/process-voice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ transcript, mode: document.getElementById('mode').value })
+        });
+        const { structuredData } = await res.json();
+        document.getElementById('resPatient').textContent = structuredData.patientDetails || 'N/A';
+        document.getElementById('resNotes').textContent = structuredData.clinicalNotes || '';
+        document.getElementById('resHinglish').textContent = structuredData.patientExplanationHinglish || '';
+
+        const compUl = document.getElementById('resComplaints');
+        compUl.innerHTML = '';
+        (structuredData.chiefComplaints || []).forEach(c => {
+          const li = document.createElement('li'); li.textContent = c; compUl.appendChild(li);
+        });
+
+        const testDiv = document.getElementById('resTests');
+        testDiv.innerHTML = '';
+        (structuredData.recommendedDiagnostics || []).forEach(t => {
+          const span = document.createElement('span');
+          span.className = 'bg-teal-900/60 border border-teal-700 text-teal-200 text-xs px-2.5 py-1 rounded-md';
+          span.textContent = t;
+          testDiv.appendChild(span);
+        });
+
+        document.getElementById('resultCard').classList.remove('hidden');
+      } finally {
+        btn.textContent = '⚡ Generate Structured Record';
+      }
+    };
+  </script>
+</body>
+</html>
